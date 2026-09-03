@@ -18,6 +18,7 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://hireflow-ai-frontend-liart.vercel.app/",  # <--- Apna Vercel domain add kar diya
     ],
     allow_credentials=True,
     allow_methods=["*"],
