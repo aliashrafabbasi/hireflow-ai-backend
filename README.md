@@ -89,8 +89,7 @@ flowchart TD
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-# optional RPA extras:
-pip install -r scripts/requirements-rpa.txt && playwright install chromium
+# optional RPA/automation setup is now in ../hireflow-automation
 
 cp .env.example .env   # DATABASE_URL, SECRET_KEY, GROQ_API_KEY, HF_* 
 alembic upgrade head
@@ -218,7 +217,7 @@ Settings: `PUT /admin/settings` → `{ "match_score_threshold": 70 }`.
 
 ## n8n automation
 
-**Preferred workflow:** [`n8n/hireflow-mail-visible-rpa.json`](n8n/hireflow-mail-visible-rpa.json)
+**Preferred workflow:** `../hireflow-automation/n8n/hireflow-mail-visible-rpa.json`
 
 ```mermaid
 flowchart LR
@@ -236,7 +235,7 @@ flowchart LR
 | Filter | Unread + attachment (`pdf` / `docx` / `doc`) |
 | Slack eligibility | One message for the single highest job match only when its score is ≥60%; below 60% sends no success Slack message |
 | Name on Slack | Scraped HireFlow name; UUID filenames rejected |
-| Legacy | [`n8n/hireflow-resume-automation.json`](n8n/hireflow-resume-automation.json) = API-only (no browser) |
+| Legacy | `../hireflow-automation/n8n/hireflow-resume-automation.json` = API-only (no browser) |
 
 Import → attach Gmail OAuth + Slack → set Login body to a real staff user → **Publish** + activate. Inbox only (not Spam).
 
@@ -252,7 +251,7 @@ app/
   services/           # llm, matching, rpa_browser, analyzers
   models/ repositories/ schemas/ prompts/
 alembic/              # migrations
-n8n/                  # workflow JSON exports
+../hireflow-automation/ # n8n workflows and optional standalone RPA helpers
 scripts/              # optional RPA helpers / demos
 uploads/              # runtime files (gitignored)
 ```

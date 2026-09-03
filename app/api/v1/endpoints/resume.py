@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -41,9 +42,23 @@ def upload_resume(
 )
 def get_resumes(
     db: Session = Depends(get_db),
-    _=Depends(get_current_staff),
+    current_user=Depends(get_current_staff),
+    scope: Literal["all", "my"] = "all",
 ):
+    if scope == "my":
+        return resume_service.get_user_resumes(db, current_user.id)
     return resume_service.get_all_resumes(db)
+
+
+@router.get(
+    "/my",
+    response_model=list[ResumeResponse],
+)
+def get_my_resumes(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_staff),
+):
+    return resume_service.get_user_resumes(db, current_user.id)
 
 
 @router.get(

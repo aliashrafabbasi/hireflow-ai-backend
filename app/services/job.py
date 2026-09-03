@@ -3,23 +3,39 @@ from uuid import UUID
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.job import Job
+from app.models.user import User
 from app.repositories import job as job_repository
 from app.repositories import job_skill as job_skill_repository
 from app.schemas.job import JobCreate, JobResponse
-from app.services.job_analyzer import analyze_job_text
 from app.schemas.job_analysis import JobAnalysisResponse
+from app.services.job_analyzer import analyze_job_text
 
 
-def _to_response(job: Job) -> JobResponse:
+def _to_response(job: Job, created_by_name: str | None = None) -> JobResponse:
     return JobResponse(
         id=job.id,
         title=job.title,
         company=job.company,
         description=job.description,
+        created_by_id=job.created_by_id,
+        created_by_name=created_by_name,
         created_at=job.created_at,
         updated_at=job.updated_at,
         skills=[s.skill for s in (job.skills or []) if s.skill],
     )
+
+
+def _build_creator_name_map(db: Session, jobs: list[Job]) -> dict[str, str]:
+    creator_ids = [job.created_by_id for job in jobs if job.created_by_id is not None]
+    if not creator_ids:
+        return {}
+
+    users = (
+        db.query(User)
+        .filter(User.id.in_(creator_ids))
+        .all()
+    )
+    return {str(user.id): user.full_name for user in users}
 
 
 def _load_job(db: Session, job_id: UUID) -> Job | None:
@@ -34,25 +50,54 @@ def _load_job(db: Session, job_id: UUID) -> Job | None:
 def create_job(
     db: Session,
     job_data: JobCreate,
+    created_by_id: UUID | None = None,
 ):
     job = job_repository.create_job(
         db,
         job_data,
+        created_by_id=created_by_id,
     )
 
     # Auto-extract & save skills (same as POST /jobs/{id}/analyze)
     analyze_job(db, job.id)
 
     loaded = _load_job(db, job.id)
-    return _to_response(loaded) if loaded else None
+    created_by_name = None
+    if loaded and loaded.created_by_id:
+        creator = db.query(User).filter(User.id == loaded.created_by_id).first()
+        created_by_name = creator.full_name if creator else None
+    return _to_response(loaded, created_by_name) if loaded else None
 
 
 def get_jobs(
     db: Session,
+    created_by_id: UUID | None = None,
+):
+    query = (
+        db.query(Job)
+        .options(joinedload(Job.skills))
+        .order_by(Job.created_at.desc())
+    )
+
+    if created_by_id is not None:
+        query = query.filter(Job.created_by_id == created_by_id)
+
+    jobs = query.all()
+    creator_name_map = _build_creator_name_map(db, jobs)
+    return [
+        _to_response(job, creator_name_map.get(str(job.created_by_id)))
+        for job in jobs
+    ]
+
+
+def get_jobs_by_creator(
+    db: Session,
+    created_by_id: UUID,
 ):
     jobs = (
         db.query(Job)
         .options(joinedload(Job.skills))
+        .filter(Job.created_by_id == created_by_id)
         .order_by(Job.created_at.desc())
         .all()
     )
@@ -66,7 +111,13 @@ def get_job_by_id(
     job = _load_job(db, job_id)
     if not job:
         return None
-    return _to_response(job)
+
+    created_by_name = None
+    if job.created_by_id:
+        creator = db.query(User).filter(User.id == job.created_by_id).first()
+        created_by_name = creator.full_name if creator else None
+
+    return _to_response(job, created_by_name)
 
 
 def delete_job(

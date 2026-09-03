@@ -57,6 +57,11 @@ class BestMatchResponse(BaseModel):
     checked_by_id: UUID | None = None
 
 
+class MatchScopeResponse(BestMatchResponse):
+    scope: str
+    total_jobs_considered: int
+
+
 class CheckedByUser(BaseModel):
     user_id: UUID
     full_name: str

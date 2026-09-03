@@ -15,6 +15,8 @@ class JobResponse(BaseModel):
     title: str
     company: str
     description: str
+    created_by_id: UUID | None = None
+    created_by_name: str | None = None
     created_at: datetime
     updated_at: datetime
     skills: list[str] = Field(default_factory=list)

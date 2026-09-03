@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -23,10 +24,14 @@ router = APIRouter(
 def create_job(
     job_data: JobCreate,
     db: Session = Depends(get_db),
-    _=Depends(get_current_staff),
+    current_user=Depends(get_current_staff),
 ):
     try:
-        return job_service.create_job(db, job_data)
+        return job_service.create_job(
+            db,
+            job_data,
+            created_by_id=current_user.id,
+        )
     except LLMRateLimitError as e:
         raise HTTPException(status_code=429, detail=e.message)
 
@@ -37,9 +42,24 @@ def create_job(
 )
 def get_jobs(
     db: Session = Depends(get_db),
-    _=Depends(get_current_staff),
+    current_user=Depends(get_current_staff),
+    scope: Literal["all", "my"] = "all",
+    posted_by: bool | None = None,
 ):
+    if scope == "my" or posted_by:
+        return job_service.get_jobs(db, created_by_id=current_user.id)
     return job_service.get_jobs(db)
+
+
+@router.get(
+    "/my",
+    response_model=list[JobResponse],
+)
+def get_my_jobs(
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_staff),
+):
+    return job_service.get_jobs(db, created_by_id=current_user.id)
 
 
 @router.get(

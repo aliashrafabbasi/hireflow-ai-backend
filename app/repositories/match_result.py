@@ -22,32 +22,12 @@ def upsert_match_result(
     commit: bool = True,
     existing: MatchResult | None = None,
 ):
-    if existing is None:
-        existing = (
-            db.query(MatchResult)
-            .filter(
-                MatchResult.resume_id == resume_id,
-                MatchResult.job_id == job_id,
-            )
-            .order_by(MatchResult.created_at.desc())
-            .first()
-        )
+    """Preserve match history instead of overwriting the prior result for the same resume/job pair.
 
+    Repeated checks should create a fresh record, while callers that need the latest
+    value should read the newest row by created_at/checked_at.
+    """
     now = datetime.utcnow()
-
-    if existing:
-        existing.match_score = match_score
-        existing.matched_skills = matched_skills
-        existing.missing_skills = missing_skills
-        existing.explanation = explanation
-        existing.recommendations = recommendations
-        if checked_by_id is not None:
-            existing.checked_by_id = checked_by_id
-            existing.checked_at = now
-        if commit:
-            db.commit()
-            db.refresh(existing)
-        return existing
 
     match_result = MatchResult(
         resume_id=resume_id,
@@ -120,7 +100,10 @@ def get_match_result(
             MatchResult.resume_id == resume_id,
             MatchResult.job_id == job_id,
         )
-        .order_by(MatchResult.created_at.desc())
+        .order_by(
+            MatchResult.checked_at.desc(),
+            MatchResult.created_at.desc(),
+        )
         .first()
     )
 
@@ -129,13 +112,20 @@ def get_match_results_by_resume_map(
     db: Session,
     resume_id: UUID,
 ) -> dict[UUID, MatchResult]:
-    """Return in-memory map of job_id -> MatchResult for a resume to avoid per-job cache queries."""
+    """Return the newest match row per job_id for a resume to avoid per-job cache queries."""
     results = (
         db.query(MatchResult)
         .filter(MatchResult.resume_id == resume_id)
+        .order_by(
+            MatchResult.checked_at.desc(),
+            MatchResult.created_at.desc(),
+        )
         .all()
     )
-    return {r.job_id: r for r in results}
+    latest_by_job: dict[UUID, MatchResult] = {}
+    for result in results:
+        latest_by_job.setdefault(result.job_id, result)
+    return latest_by_job
 
 
 def _with_relations(query):

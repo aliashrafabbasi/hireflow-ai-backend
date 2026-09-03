@@ -17,13 +17,7 @@ if TYPE_CHECKING:
 
 class MatchResult(Base):
     __tablename__ = "match_results"
-    __table_args__ = (
-        UniqueConstraint(
-            "resume_id",
-            "job_id",
-            name="uq_match_results_resume_job",
-        ),
-    )
+    __table_args__ = ()
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),

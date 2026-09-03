@@ -20,9 +20,16 @@ services:
       DEBUG: ${DEBUG:-true}
       RPA_ENABLED: ${RPA_ENABLED:-false}
       RPA_HEADLESS: ${RPA_HEADLESS:-true}
+      HF_EMAIL: ${HF_EMAIL}
+      HF_PASSWORD: ${HF_PASSWORD}
+      RPA_UI_EMAIL: ${RPA_UI_EMAIL:-}
+      RPA_UI_PASSWORD: ${RPA_UI_PASSWORD:-}
       HF_BASE_URL: ${HF_BASE_URL:-http://localhost:3000}
+      SLACK_CHANNEL_URL: ${SLACK_CHANNEL_URL:-}
+      DISPLAY: ${DISPLAY:-:0}
     volumes:
       - uploads_data:/app/uploads
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
     restart: unless-stopped
 
 volumes:

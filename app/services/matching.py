@@ -1,17 +1,17 @@
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from uuid import UUID
-import re
 
 from sqlalchemy.orm import Session
 
 from app.models.job import Job
 from app.models.match_result import MatchResult
 from app.models.user import User
-from app.repositories import resume as resume_repository
-from app.repositories import resume_skill as resume_skill_repository
 from app.repositories import job as job_repository
 from app.repositories import job_skill as job_skill_repository
 from app.repositories import match_result as match_result_repository
+from app.repositories import resume as resume_repository
+from app.repositories import resume_skill as resume_skill_repository
 from app.repositories import settings as settings_repository
 from app.services.match_analyzer import analyze_match, skill_overlap_match
 
@@ -220,11 +220,55 @@ def calculate_best_match(
     checked_by_name: str | None = None,
     top_llm_k: int = 5,
 ):
+    jobs = job_repository.get_jobs(db)
+    return calculate_best_match_for_jobs(
+        db,
+        resume_id,
+        jobs,
+        force=force,
+        checked_by_id=checked_by_id,
+        checked_by_name=checked_by_name,
+        top_llm_k=top_llm_k,
+        scope="all_jobs",
+    )
+
+
+def calculate_best_match_for_posted_jobs(
+    db: Session,
+    resume_id: UUID,
+    posted_by_id: UUID,
+    force: bool = False,
+    checked_by_id: UUID | None = None,
+    checked_by_name: str | None = None,
+    top_llm_k: int = 5,
+):
+    jobs = job_repository.get_jobs_by_creator(db, posted_by_id)
+    return calculate_best_match_for_jobs(
+        db,
+        resume_id,
+        jobs,
+        force=force,
+        checked_by_id=checked_by_id,
+        checked_by_name=checked_by_name,
+        top_llm_k=top_llm_k,
+        scope="posted_jobs",
+    )
+
+
+def calculate_best_match_for_jobs(
+    db: Session,
+    resume_id: UUID,
+    jobs: list[Job],
+    force: bool = False,
+    checked_by_id: UUID | None = None,
+    checked_by_name: str | None = None,
+    top_llm_k: int = 5,
+    scope: str = "all_jobs",
+):
     resume = resume_repository.get_resume_by_id(db, resume_id)
     if not resume:
         return None
 
-    jobs = job_repository.get_jobs(db)
     if not jobs:
         return {"error": "no_jobs", "resume_id": resume_id}
 
@@ -423,6 +467,8 @@ def calculate_best_match(
         "qualified_jobs": qualified,
         "checked_by_id": checked_by_id,
         "checked_by": checker_name,
+        "scope": scope,
+        "total_jobs_considered": len(jobs),
     }
 
 

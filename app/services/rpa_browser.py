@@ -352,6 +352,24 @@ def run_visible_flow(
                 )
             match_btn.click()
             _focus(page, 500)
+            dialog = page.locator('[role="dialog"]').last
+            dialog.wait_for(state="visible", timeout=15000)
+            all_jobs_mode = dialog.locator("button").filter(
+                has_text="Match all jobs"
+            ).first
+            all_jobs_mode.wait_for(state="visible", timeout=15000)
+            all_jobs_mode.click(force=True, timeout=15000)
+            match_now = dialog.locator("button").filter(has_text="Match now").first
+            match_now.wait_for(state="visible", timeout=10000)
+            page.wait_for_timeout(500)
+            with page.expect_request(
+                lambda request: (
+                    request.method == "POST"
+                    and "/api/v1/match/" in request.url
+                ),
+                timeout=15000,
+            ):
+                match_now.click(force=True, timeout=15000)
             try:
                 page.wait_for_selector("text=Matching jobs", timeout=8000)
                 page.wait_for_selector(

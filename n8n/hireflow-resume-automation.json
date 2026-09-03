@@ -7,7 +7,9 @@
           "item": [{ "mode": "everyMinute" }]
         },
         "simple": false,
-        "filters": {},
+        "filters": {
+          "q": "in:inbox is:unread has:attachment (filename:pdf OR filename:docx OR filename:doc)"
+        },
         "options": {
           "downloadAttachments": true,
           "dataPropertyAttachmentsPrefixName": "attachment_"
@@ -19,7 +21,7 @@
       "typeVersion": 1.2,
       "position": [0, 300],
       "notesInFlow": true,
-      "notes": "Select your Gmail OAuth credential. Downloads email attachments."
+      "notes": "Select your Gmail OAuth credential. The trigger waits for a new unread inbox email with a PDF, DOC, or DOCX attachment. Clicking Execute does not replay an older email."
     },
     {
       "parameters": {
@@ -142,7 +144,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=http://localhost:8000/api/v1/match/{{ $json.id }}",
+        "url": "=http://localhost:8000/api/v1/match/{{ $json.id }}?force=true",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -155,7 +157,7 @@
         "options": {}
       },
       "id": "auto-match",
-      "name": "Auto Match Best Job",
+      "name": "Auto Match All Jobs",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [2160, 220],
@@ -164,7 +166,7 @@
       "waitBetweenTries": 5000,
       "onError": "continueErrorOutput",
       "notesInFlow": true,
-      "notes": "Auth required. Uses admin threshold for qualified_jobs."
+      "notes": "Auth required. Always checks this CV against all available jobs and uses the admin threshold for qualified_jobs. force=true bypasses cached matches."
     },
     {
       "parameters": {
@@ -262,9 +264,9 @@
       "main": [[{ "node": "Prepare Auto Match", "type": "main", "index": 0 }]]
     },
     "Prepare Auto Match": {
-      "main": [[{ "node": "Auto Match Best Job", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Auto Match All Jobs", "type": "main", "index": 0 }]]
     },
-    "Auto Match Best Job": {
+    "Auto Match All Jobs": {
       "main": [
         [{ "node": "⏳ Watch: match done", "type": "main", "index": 0 }],
         [{ "node": "Format Error Slack", "type": "main", "index": 0 }]

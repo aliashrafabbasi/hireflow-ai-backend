@@ -8,8 +8,8 @@ from app.db.session import get_db
 from app.dependencies.auth import get_current_staff
 from app.schemas.match import MatchResponse
 from app.schemas.match_result import (
-    BestMatchResponse,
     CheckedResumesResponse,
+    MatchScopeResponse,
     MatchResultResponse,
     PersonChecksResponse,
     SimpleChecksResponse,
@@ -129,7 +129,7 @@ def get_match_result(
 
 @router.post(
     "/{resume_id}",
-    response_model=BestMatchResponse,
+    response_model=MatchScopeResponse,
 )
 def match_resume_best_job(
     resume_id: UUID,
@@ -161,6 +161,46 @@ def match_resume_best_job(
         raise HTTPException(
             status_code=404,
             detail="No jobs found. Create a job first.",
+        )
+
+    return result
+
+
+@router.post(
+    "/{resume_id}/my-jobs",
+    response_model=MatchScopeResponse,
+)
+def match_resume_my_posted_jobs(
+    resume_id: UUID,
+    force: bool = Query(
+        False,
+        description="If true, re-run LLM for your posted jobs. Default reuses cached matches.",
+    ),
+    db: Session = Depends(get_db),
+    current_user=Depends(get_current_staff),
+):
+    if not resume_service.get_resume(db, resume_id):
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    try:
+        result = matching.calculate_best_match_for_posted_jobs(
+            db,
+            resume_id,
+            posted_by_id=current_user.id,
+            force=force,
+            checked_by_id=current_user.id,
+            checked_by_name=current_user.full_name,
+        )
+    except LLMRateLimitError as e:
+        raise HTTPException(status_code=429, detail=e.message)
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Resume not found")
+
+    if result.get("error") == "no_jobs":
+        raise HTTPException(
+            status_code=404,
+            detail="No posted jobs found for this user.",
         )
 
     return result
