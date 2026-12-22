@@ -1,7 +1,7 @@
 import json
 from uuid import UUID
 
-from groq import RateLimitError
+from groq import APIStatusError, BadRequestError, RateLimitError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -133,6 +133,29 @@ def get_ai_career_suggestions(
     }
 
 
+# Groq's free tier allows ~8000 tokens per request (input + reply). Budget the
+# INPUT in characters (~3 chars/token worst case) so we always stay under it.
+MAX_INPUT_CHARS = 16000
+MAX_HISTORY_CHARS = 8000
+CHAT_MAX_TOKENS = 1200
+
+
+def _trim_history(history: list, budget: int = MAX_HISTORY_CHARS) -> list[dict]:
+    """Keep the NEWEST turns that fit the budget, so long chats never break."""
+    kept: list[dict] = []
+    used = 0
+    for item in reversed(history):
+        content = item.content
+        if len(content) > budget:
+            content = content[:budget]
+        if used + len(content) > budget:
+            break
+        used += len(content)
+        kept.append({"role": item.role, "content": content})
+    kept.reverse()
+    return kept
+
+
 def chat_with_career_coach(
     db: Session,
     user: User,
@@ -151,20 +174,38 @@ def chat_with_career_coach(
         ]
         context = (
             f"Selected CV skills: {json.dumps(skills)}\n\n"
-            f"Selected CV text:\n{(resume.extracted_text or '').strip()[:6000]}"
+            f"Selected CV text:\n{(resume.extracted_text or '').strip()[:4000]}"
         )
 
     messages = [{"role": "system", "content": CAREER_CHAT_PROMPT}]
     messages.append({"role": "system", "content": f"Career context:\n{context}"})
-    messages.extend({"role": item.role, "content": item.content} for item in history)
+    # History only gets what is left after the prompt, CV context and new message.
+    spent = len(CAREER_CHAT_PROMPT) + len(context) + len(message)
+    budget = max(0, min(MAX_HISTORY_CHARS, MAX_INPUT_CHARS - spent))
+    messages.extend(_trim_history(history, budget))
     messages.append({"role": "user", "content": message})
 
+    kwargs = dict(
+        model=settings.GROQ_MODEL,
+        messages=messages,
+        temperature=0.35,
+        max_tokens=CHAT_MAX_TOKENS,
+    )
     try:
-        response = client.chat.completions.create(
-            model=settings.GROQ_MODEL,
-            messages=messages,
-            temperature=0.35,
-        )
+        try:
+            # Low "thinking" effort = much faster replies for chat-style advice.
+            response = client.chat.completions.create(
+                extra_body={"reasoning_effort": "low"}, **kwargs
+            )
+        except BadRequestError:
+            response = client.chat.completions.create(**kwargs)
+    except APIStatusError as exc:
+        if exc.status_code == 413:
+            raise LLMRateLimitError(
+                "This message plus chat history is too large for the AI right now. "
+                "Send a shorter message or start a new chat."
+            ) from exc
+        raise
     except RateLimitError as exc:
         raise LLMRateLimitError(
             "Groq daily token limit reached. Wait and retry, or upgrade Groq tier."
