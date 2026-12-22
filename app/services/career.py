@@ -156,14 +156,14 @@ def _trim_history(history: list, budget: int = MAX_HISTORY_CHARS) -> list[dict]:
     return kept
 
 
-def chat_with_career_coach(
+def _build_chat_messages(
     db: Session,
     user: User,
     message: str,
     history: list,
     resume_id: UUID | None = None,
-) -> str:
-    """Give private career advice, optionally grounded in the user's own CV."""
+) -> list[dict]:
+    """All database work happens here, BEFORE any streaming starts."""
     context = "No CV was selected. Give general career advice."
     if resume_id:
         resume = _get_owned_resume(db, resume_id, user)
@@ -184,21 +184,36 @@ def chat_with_career_coach(
     budget = max(0, min(MAX_HISTORY_CHARS, MAX_INPUT_CHARS - spent))
     messages.extend(_trim_history(history, budget))
     messages.append({"role": "user", "content": message})
+    return messages
 
+
+def _chat_model() -> str:
+    return settings.GROQ_CHAT_MODEL or settings.GROQ_MODEL
+
+
+def _create_chat(messages: list[dict], *, stream: bool):
+    """Call Groq with low reasoning effort (gpt-oss only); map big errors to friendly ones."""
     kwargs = dict(
-        model=settings.GROQ_MODEL,
+        model=_chat_model(),
         messages=messages,
         temperature=0.35,
         max_tokens=CHAT_MAX_TOKENS,
+        stream=stream,
     )
     try:
-        try:
-            # Low "thinking" effort = much faster replies for chat-style advice.
-            response = client.chat.completions.create(
-                extra_body={"reasoning_effort": "low"}, **kwargs
-            )
-        except BadRequestError:
-            response = client.chat.completions.create(**kwargs)
+        if "gpt-oss" in kwargs["model"]:
+            try:
+                # Low "thinking" effort = much faster replies for chat-style advice.
+                return client.chat.completions.create(
+                    extra_body={"reasoning_effort": "low"}, **kwargs
+                )
+            except BadRequestError:
+                pass
+        return client.chat.completions.create(**kwargs)
+    except RateLimitError as exc:  # must come before APIStatusError (its parent)
+        raise LLMRateLimitError(
+            "Groq daily token limit reached. Wait and retry, or upgrade Groq tier."
+        ) from exc
     except APIStatusError as exc:
         if exc.status_code == 413:
             raise LLMRateLimitError(
@@ -206,9 +221,43 @@ def chat_with_career_coach(
                 "Send a shorter message or start a new chat."
             ) from exc
         raise
-    except RateLimitError as exc:
-        raise LLMRateLimitError(
-            "Groq daily token limit reached. Wait and retry, or upgrade Groq tier."
-        ) from exc
 
+
+def chat_with_career_coach(
+    db: Session,
+    user: User,
+    message: str,
+    history: list,
+    resume_id: UUID | None = None,
+) -> str:
+    """Give private career advice, optionally grounded in the user's own CV."""
+    messages = _build_chat_messages(db, user, message, history, resume_id)
+    response = _create_chat(messages, stream=False)
     return (response.choices[0].message.content or "").strip()
+
+
+def open_career_chat_stream(
+    db: Session,
+    user: User,
+    message: str,
+    history: list,
+    resume_id: UUID | None = None,
+):
+    """Return an iterator of text pieces. Errors that happen BEFORE the first
+    piece (bad CV id, rate limit, too large) are raised here, so the endpoint can
+    still answer with a proper HTTP status."""
+    messages = _build_chat_messages(db, user, message, history, resume_id)
+    stream = _create_chat(messages, stream=True)
+
+    def pieces():
+        try:
+            for chunk in stream:
+                if not chunk.choices:
+                    continue
+                text = getattr(chunk.choices[0].delta, "content", None)
+                if text:
+                    yield text
+        except Exception:  # connection dropped half-way: tell the user, don't crash
+            yield "\n\n_(The reply was interrupted. Please send your message again.)_"
+
+    return pieces()

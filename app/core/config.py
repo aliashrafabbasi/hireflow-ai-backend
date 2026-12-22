@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str
     # Groq retired llama-3.3-70b-versatile on 2026-08-16; gpt-oss-120b is the replacement.
     GROQ_MODEL: str = "openai/gpt-oss-120b"
+    # Optional faster model just for the career chat (falls back to GROQ_MODEL).
+    GROQ_CHAT_MODEL: str | None = None
 
     # Visible browser RPA (n8n email → Playwright on this machine)
     RPA_ENABLED: bool = True

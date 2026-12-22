@@ -83,3 +83,84 @@ def test_total_input_stays_under_budget(monkeypatch):
     hist = [M("assistant", "h" * 9000) for _ in range(20)]
     career.chat_with_career_coach(None, None, "m" * 8000, hist)
     assert seen["chars"] <= career.MAX_INPUT_CHARS + 600
+
+
+def _patch_client(monkeypatch, create):
+    from types import SimpleNamespace
+    from app.services import career
+    monkeypatch.setattr(career, "client", SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create))))
+
+
+def _chunk(text):
+    from types import SimpleNamespace
+    return SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=text))])
+
+
+def test_429_is_friendly_not_500(monkeypatch):
+    import httpx, pytest
+    from groq import RateLimitError
+    from app.core.exceptions import LLMRateLimitError
+    from app.services import career
+
+    def create(**kw):
+        raise RateLimitError("slow down", response=httpx.Response(429, request=httpx.Request("POST", "http://x")), body=None)
+
+    _patch_client(monkeypatch, create)
+    with pytest.raises(LLMRateLimitError):
+        career.chat_with_career_coach(None, None, "hi", [])
+
+
+def test_stream_yields_pieces_in_order(monkeypatch):
+    from app.services import career
+
+    seen = {}
+
+    def create(**kw):
+        seen.update(kw)
+        return iter([_chunk("Hel"), _chunk(None), _chunk("lo")])
+
+    _patch_client(monkeypatch, create)
+    out = list(career.open_career_chat_stream(None, None, "hi", []))
+    assert out == ["Hel", "lo"] and seen["stream"] is True
+
+
+def test_stream_error_before_first_piece_is_raised(monkeypatch):
+    import httpx, pytest
+    from groq import APIStatusError
+    from app.core.exceptions import LLMRateLimitError
+    from app.services import career
+
+    def create(**kw):
+        raise APIStatusError("big", response=httpx.Response(413, request=httpx.Request("POST", "http://x")), body=None)
+
+    _patch_client(monkeypatch, create)
+    with pytest.raises(LLMRateLimitError):
+        career.open_career_chat_stream(None, None, "hi", [])
+
+
+def test_stream_drop_midway_does_not_crash(monkeypatch):
+    from app.services import career
+
+    def gen():
+        yield _chunk("Part")
+        raise ConnectionError("dropped")
+
+    _patch_client(monkeypatch, lambda **kw: gen())
+    out = "".join(career.open_career_chat_stream(None, None, "hi", []))
+    assert out.startswith("Part") and "interrupted" in out
+
+
+def test_chat_model_override_and_no_reasoning_param_for_other_models(monkeypatch):
+    from types import SimpleNamespace
+    from app.services import career
+
+    calls = []
+
+    def create(**kw):
+        calls.append(kw)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))])
+
+    _patch_client(monkeypatch, create)
+    monkeypatch.setattr(career.settings, "GROQ_CHAT_MODEL", "some-fast-model")
+    career.chat_with_career_coach(None, None, "hi", [])
+    assert calls[0]["model"] == "some-fast-model" and "extra_body" not in calls[0]

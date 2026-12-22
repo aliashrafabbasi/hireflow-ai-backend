@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from fastapi.responses import StreamingResponse
 from fastapi import (
     APIRouter,
     Depends,
@@ -106,6 +107,32 @@ def career_chat(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
     except LLMRateLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=exc.message)
+@router.post("/chat/stream")
+def career_chat_stream(
+    data: CareerChatRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_career_user),
+):
+    """Same as /chat but the reply arrives piece by piece (feels much faster)."""
+    try:
+        pieces = career_service.open_career_chat_stream(
+            db=db,
+            user=current_user,
+            message=data.message,
+            history=data.history,
+            resume_id=data.resume_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except LLMRateLimitError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=exc.message)
+    return StreamingResponse(
+        pieces,
+        media_type="text/plain; charset=utf-8",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @router.post(
     "/resumes/{resume_id}/evaluate",
     response_model=CareerJobMatchesResponse | CareerAdviceResponse,
