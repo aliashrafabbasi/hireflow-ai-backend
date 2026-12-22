@@ -474,27 +474,35 @@ def calculate_best_match_for_jobs(
     }
 
 
-def list_all_matches(db: Session, limit: int = 100):
-    return [
-        _to_response(m)
-        for m in match_result_repository.get_all_match_results(db, limit)
-    ]
+def _latest_per_pair(rows, history: bool):
+    """Every check is kept in the database, but lists show only the newest
+    result for each CV + job pair unless history=True is requested."""
+    if history:
+        return list(rows)
+    newest: dict = {}
+    for m in rows:
+        key = (m.resume_id, m.job_id)
+        stamp = m.checked_at or m.created_at
+        current = newest.get(key)
+        if current is None or (stamp and stamp > (current.checked_at or current.created_at)):
+            newest[key] = m
+    keep = {id(m) for m in newest.values()}
+    return [m for m in rows if id(m) in keep]
 
 
-def list_matches_for_resume(db: Session, resume_id: UUID):
-    return [
-        _to_response(m)
-        for m in match_result_repository.get_match_results_by_resume(
-            db, resume_id
-        )
-    ]
+def list_all_matches(db: Session, limit: int = 100, history: bool = False):
+    rows = match_result_repository.get_all_match_results(db, limit)
+    return [_to_response(m) for m in _latest_per_pair(rows, history)]
 
 
-def list_matches_for_job(db: Session, job_id: UUID):
-    return [
-        _to_response(m)
-        for m in match_result_repository.get_match_results_by_job(db, job_id)
-    ]
+def list_matches_for_resume(db: Session, resume_id: UUID, history: bool = False):
+    rows = match_result_repository.get_match_results_by_resume(db, resume_id)
+    return [_to_response(m) for m in _latest_per_pair(rows, history)]
+
+
+def list_matches_for_job(db: Session, job_id: UUID, history: bool = False):
+    rows = match_result_repository.get_match_results_by_job(db, job_id)
+    return [_to_response(m) for m in _latest_per_pair(rows, history)]
 
 
 def get_match_by_id(db: Session, match_id: UUID):

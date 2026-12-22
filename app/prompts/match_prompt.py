@@ -6,7 +6,9 @@ sales, operations, marketing, etc.).
 You will receive:
 - Job title / company / description (domain context)
 - Candidate resume skills
-- Job required skills
+- "Already confirmed as matched": skills the system already verified. Do NOT judge
+  them again and do NOT put them in your lists.
+- "Skills to judge": the ONLY skills you must decide, one by one.
 
 Your task:
 Judge whether the candidate covers each required skill in a way that is
@@ -37,10 +39,13 @@ Core principles:
      acronym collision.
 
 5. Scoring
-   - match_score = (matched required skills / total required skills) * 100
-   - Round to 2 decimals.
-   - If required skills are empty, score = 0.
-   - Clear cross-domain mismatch should score very low unless genuine overlaps exist.
+   - The system calculates the final score itself; just return your best number.
+   - Judge each skill in "Skills to judge" independently and consistently.
+   - If you are unsure whether a skill is covered, mark it MISSING (be consistent:
+     the same resume and the same skill must always get the same answer).
+   - Requirements about years of experience or degrees are MATCHED only if the resume
+     clearly states them; otherwise MISSING.
+   - matched_skills and missing_skills must use the exact wording from "Skills to judge".
 
 6. Explanation (HR-ready, professional)
    - 2–4 sentences.

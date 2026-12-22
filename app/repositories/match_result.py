@@ -191,7 +191,7 @@ def get_checked_resumes_summary(db: Session, limit: int = 500):
     aggregates = (
         db.query(
             MatchResult.resume_id,
-            func.count(MatchResult.id).label("jobs_matched"),
+            func.count(func.distinct(MatchResult.job_id)).label("jobs_matched"),
             func.max(MatchResult.match_score).label("best_score"),
             func.max(MatchResult.checked_at).label("last_checked_at"),
             func.max(MatchResult.created_at).label("last_created_at"),

@@ -30,10 +30,11 @@ router = APIRouter(
 )
 def get_all_matches(
     limit: int = Query(100, ge=1, le=500),
+    history: bool = Query(False, description="Include older checks of the same CV + job."),
     db: Session = Depends(get_db),
     _=Depends(get_current_staff),
 ):
-    return matching.list_all_matches(db, limit=limit)
+    return matching.list_all_matches(db, limit=limit, history=history)
 
 
 @router.get(
@@ -94,10 +95,11 @@ def get_person_checks(
 )
 def get_matches_for_resume(
     resume_id: UUID,
+    history: bool = Query(False, description="Include older checks of the same CV + job."),
     db: Session = Depends(get_db),
     _=Depends(get_current_staff),
 ):
-    return matching.list_matches_for_resume(db, resume_id)
+    return matching.list_matches_for_resume(db, resume_id, history=history)
 
 
 @router.get(
@@ -106,10 +108,11 @@ def get_matches_for_resume(
 )
 def get_matches_for_job(
     job_id: UUID,
+    history: bool = Query(False, description="Include older checks of the same CV + job."),
     db: Session = Depends(get_db),
     _=Depends(get_current_staff),
 ):
-    return matching.list_matches_for_job(db, job_id)
+    return matching.list_matches_for_job(db, job_id, history=history)
 
 
 @router.get(
