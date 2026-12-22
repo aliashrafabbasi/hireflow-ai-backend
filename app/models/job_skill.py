@@ -31,6 +31,22 @@ class JobSkill(Base):
         nullable=False,
     )
 
+    # "stated" = taken from the job text, "inferred" = AI suggestion for a short/vague JD
+    source: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="stated",
+        server_default="stated",
+    )
+
+    # "required" = must-have, "preferred" = nice-to-have
+    importance: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="required",
+        server_default="required",
+    )
+
     job: Mapped["Job"] = relationship(
         back_populates="skills",
     )

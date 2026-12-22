@@ -1,5 +1,6 @@
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.user import User
@@ -12,7 +13,7 @@ def get_user_by_email(
 ):
     return (
         db.query(User)
-        .filter(User.email == email)
+        .filter(func.lower(User.email) == (email or "").strip().lower())
         .first()
     )
 
@@ -67,7 +68,7 @@ def create_user(
 ):
     user = User(
         full_name=user_data.full_name,
-        email=user_data.email,
+        email=user_data.email.strip().lower(),
         password_hash=hashed_password,
         role=role,
     )

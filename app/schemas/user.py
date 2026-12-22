@@ -1,13 +1,14 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 
 class UserCreate(BaseModel):
-    full_name: str
+    full_name: str = Field(..., min_length=1, max_length=255)
     email: EmailStr
-    password: str
+    # bcrypt only uses the first 72 bytes; keep input sane.
+    password: str = Field(..., min_length=6, max_length=128)
 
 
 class UserLogin(BaseModel):

@@ -145,6 +145,8 @@ def calculate_match(
 
     if job is None:
         job = job_repository.get_job_by_id(db, job_id)
+        if job is None:
+            return None  # unknown job: caller answers 404 instead of a DB error
 
     if job_skills is None:
         if job and getattr(job, "skills", None):

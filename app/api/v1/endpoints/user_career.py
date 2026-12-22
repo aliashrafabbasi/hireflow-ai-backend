@@ -11,7 +11,7 @@ from fastapi import (
 )
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import LLMRateLimitError
+from app.core.exceptions import LLMRateLimitError, ResumeFileError
 from app.dependencies.auth import get_current_career_user
 from app.dependencies.database import get_db
 from app.models.user import User
@@ -67,6 +67,8 @@ def upload_cv(
         return resume_service.upload_resume(db=db, user=current_user, file=file)
     except LLMRateLimitError as exc:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=exc.message)
+    except ResumeFileError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
 @router.get(

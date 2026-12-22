@@ -48,7 +48,7 @@ def skill_overlap_match(
         "explanation": (
             f"Skill-overlap score{title} "
             f"({len(matched)}/{len(job_skills)} required skills). "
-            "LLM was rate-limited, so heuristic scoring was used."
+            "Heuristic scoring was used (AI analysis was not run for this job)."
         ),
         "recommendations": [
             {

@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import LLMRateLimitError
+from app.core.exceptions import LLMRateLimitError, ResumeFileError
 from app.dependencies.auth import get_current_staff, get_current_user
 from app.db.session import get_db
 from app.schemas.resume import ResumeResponse
@@ -34,6 +34,8 @@ def upload_resume(
         )
     except LLMRateLimitError as e:
         raise HTTPException(status_code=429, detail=e.message)
+    except ResumeFileError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.message)
 
 
 @router.get(

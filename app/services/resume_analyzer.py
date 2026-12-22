@@ -1,9 +1,14 @@
+import logging
 import re
+
+from groq import GroqError
 
 from app.core.exceptions import LLMRateLimitError
 from app.schemas.resume_analysis import ResumeAnalysis
 from app.services.llm import analyze_resume
 
+
+logger = logging.getLogger(__name__)
 
 SKILL_LIST = [
     "Python",
@@ -102,8 +107,10 @@ def analyze_resume_text(
     try:
         result = analyze_resume(extracted_text)
         analysis = ResumeAnalysis.model_validate(result)
-    except LLMRateLimitError:
-        # Keep upload pipeline alive when Groq quota is exhausted.
+    except (LLMRateLimitError, GroqError, ValueError) as exc:
+        # Keep the upload pipeline alive when Groq is rate-limited, returns
+        # invalid JSON, or answers with an unexpected shape.
+        logger.warning("Resume AI analysis unavailable, using fallback: %s", exc)
         analysis = ResumeAnalysis(
             candidate_name=_guess_candidate_name(extracted_text) or "",
             email="",

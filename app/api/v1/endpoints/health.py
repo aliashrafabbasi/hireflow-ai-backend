@@ -8,7 +8,7 @@ router = APIRouter(tags=["Health"])
 
 
 @router.get("/health")
-async def health_check(db: Session = Depends(get_db)):
+def health_check(db: Session = Depends(get_db)):
     db.execute(text("SELECT 1"))
 
     return {

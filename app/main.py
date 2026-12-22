@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -6,6 +8,12 @@ from app.core.config import settings
 from app.core.logging_config import silence_health_access_logs
 
 silence_health_access_logs()
+
+_logger = logging.getLogger("uvicorn.error")
+if "change_in_production" in settings.SECRET_KEY:
+    _logger.warning(
+        "SECRET_KEY is the public default. Set a random SECRET_KEY before deploying."
+    )
 
 app = FastAPI(
     title=settings.APP_NAME,

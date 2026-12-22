@@ -1,14 +1,18 @@
+import logging
 from uuid import UUID
 
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.exceptions import LLMRateLimitError
 from app.models.job import Job
 from app.models.user import User
 from app.repositories import job as job_repository
 from app.repositories import job_skill as job_skill_repository
 from app.schemas.job import JobCreate, JobResponse
-from app.schemas.job_analysis import JobAnalysisResponse
+from app.schemas.job_analysis import JobAnalysisResponse, SkillItem
 from app.services.job_analyzer import analyze_job_text
+
+logger = logging.getLogger(__name__)
 
 
 def _to_response(job: Job, created_by_name: str | None = None) -> JobResponse:
@@ -22,6 +26,11 @@ def _to_response(job: Job, created_by_name: str | None = None) -> JobResponse:
         created_at=job.created_at,
         updated_at=job.updated_at,
         skills=[s.skill for s in (job.skills or []) if s.skill],
+        skill_details=[
+            SkillItem(name=s.skill, source=s.source, importance=s.importance)
+            for s in (job.skills or [])
+            if s.skill
+        ],
     )
 
 
@@ -58,8 +67,15 @@ def create_job(
         created_by_id=created_by_id,
     )
 
-    # Auto-extract & save skills (same as POST /jobs/{id}/analyze)
-    analyze_job(db, job.id)
+    # Auto-extract & save skills (same as POST /jobs/{id}/analyze).
+    # The job is already saved: if the AI fails, keep the job and let the user
+    # click "Re-analyze skills" later instead of failing the whole request.
+    try:
+        analyze_job(db, job.id)
+    except LLMRateLimitError as exc:
+        logger.warning("Skill analysis skipped for job %s: %s", job.id, exc.message)
+    except Exception:
+        logger.exception("Skill analysis failed for job %s", job.id)
 
     loaded = _load_job(db, job.id)
     created_by_name = None
@@ -162,15 +178,23 @@ def analyze_job(
         job.description,
     )
 
-    skills = analysis.skills
+    # De-duplicate by name (case-insensitive), keep the first occurrence
+    seen: set[str] = set()
+    items: list[SkillItem] = []
+    for item in analysis.skills:
+        key = item.name.strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            items.append(item)
 
-    job_skill_repository.create_job_skills(
+    job_skill_repository.create_job_skill_items(
         db,
         job.id,
-        skills,
+        items,
     )
 
     return JobAnalysisResponse(
         job_id=job.id,
-        skills=skills,
+        skills=[i.name.strip() for i in items],
+        skill_details=items,
     )

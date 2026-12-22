@@ -24,6 +24,28 @@ def create_job_skills(
     return job_skills
 
 
+def create_job_skill_items(
+    db: Session,
+    job_id: UUID,
+    items: list,
+):
+    """Save skills with metadata. Items need .name, .source and .importance."""
+    job_skills = [
+        JobSkill(
+            job_id=job_id,
+            skill=item.name.strip()[:100],
+            source=item.source,
+            importance=item.importance,
+        )
+        for item in items
+    ]
+
+    db.add_all(job_skills)
+    db.commit()
+
+    return job_skills
+
+
 def get_job_skills(
     db: Session,
     job_id: UUID,
